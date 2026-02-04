@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>LumenNodes – Hosting Invoice</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+  <!-- Tailwind CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- jsPDF -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+</head>
+
+<body class="min-h-screen bg-gradient-to-br from-[#050B1E] via-[#0A1330] to-[#120B2D] p-6 text-white">
+
+<div class="max-w-5xl mx-auto bg-[#0B1025]/90 backdrop-blur border border-cyan-400/20 shadow-2xl rounded-2xl p-8">
+
+  <!-- HEADER -->
+  <div class="flex justify-between items-center mb-8">
+    <div class="flex items-center gap-4">
+      <img src="assets/logo.png" class="h-14 w-14" alt="LumenNodes Logo">
+      <div>
+        <h1 class="text-3xl font-bold bg-gradient-to-r from-cyan-400 to-purple-500 bg-clip-text text-transparent">
+          LumenNodes
+        </h1>
+        <p class="text-sm text-gray-400">High Performance Hosting Invoice</p>
+      </div>
+    </div>
+
+    <span id="invoiceId"
+      class="px-4 py-1 rounded-full text-sm bg-cyan-500/10 text-cyan-300 border border-cyan-400/30">
+    </span>
+  </div>
+
+  <!-- CUSTOMER DETAILS -->
+  <div class="grid md:grid-cols-2 gap-4">
+    <input id="custName" placeholder="Customer Name" class="input">
+    <input id="custEmail" placeholder="Customer Email" class="input">
+    <input id="custGST" placeholder="GST Number (optional)" class="input">
+    <input id="date" type="date" class="input">
+  </div>
+
+  <!-- ITEMS TABLE -->
+  <div class="mt-8 overflow-x-auto">
+    <table class="w-full border border-cyan-400/20 rounded-lg overflow-hidden">
+      <thead class="bg-gradient-to-r from-cyan-500/20 to-purple-500/20 text-cyan-300">
+        <tr>
+          <th class="p-3 text-left">Service</th>
+          <th class="p-3">Qty</th>
+          <th class="p-3">Price</th>
+          <th class="p-3">Total</th>
+        </tr>
+      </thead>
+      <tbody id="items"></tbody>
+    </table>
+  </div>
+
+  <button onclick="addItem()"
+    class="mt-4 px-4 py-2 rounded-lg bg-gradient-to-r from-cyan-400 to-blue-500 text-black font-semibold hover:scale-105 transition">
+    + Add Service
+  </button>
+
+  <!-- TOTALS -->
+  <div class="mt-8 text-right space-y-1">
+    <p>Subtotal: ₹<span id="subtotal">0.00</span></p>
+    <p>GST (18%): ₹<span id="gst">0.00</span></p>
+    <h2 class="text-2xl font-bold text-cyan-300">
+      Total: ₹<span id="total">0.00</span>
+    </h2>
+  </div>
+
+  <!-- ACTIONS -->
+  <div class="mt-8 flex flex-wrap gap-4">
+    <button onclick="saveInvoice()"
+      class="bg-gradient-to-r from-green-400 to-cyan-400 text-black px-5 py-2 rounded-lg font-semibold">
+      Save Invoice
+    </button>
+
+    <button onclick="downloadPDF()"
+      class="bg-gradient-to-r from-purple-500 to-pink-500 text-white px-5 py-2 rounded-lg font-semibold">
+      Download PDF
+    </button>
+  </div>
+</div>
+
+<!-- INPUT STYLE -->
+<style>
+  .input {
+    background:#0F1736;
+    border:1px solid rgba(34,211,238,.25);
+    padding:10px;
+    border-radius:10px;
+    outline:none;
+    color:white;
+  }
+  .input:focus {
+    box-shadow:0 0 0 2px rgba(34,211,238,.4);
+  }
+</style>
+
+<!-- SCRIPT -->
+<script>
+let items = [];
+let invoiceCount = localStorage.getItem("ln_count") || 1;
+
+document.getElementById("invoiceId").innerText =
+  "LN-INV-" + String(invoiceCount).padStart(4, "0");
+
+function addItem() {
+  items.push({ service:"", qty:1, price:0 });
+  renderItems();
+}
+
+function renderItems() {
+  const tbody = document.getElementById("items");
+  tbody.innerHTML = "";
+
+  items.forEach((item,i)=>{
+    tbody.innerHTML += `
+      <tr class="border-t border-cyan-400/10">
+        <td class="p-2">
+          <input class="input w-full" placeholder="VPS / Dedicated / Addon"
+            onchange="items[${i}].service=this.value">
+        </td>
+        <td class="p-2 text-center">
+          <input type="number" value="${item.qty}" min="1"
+            class="input w-20 text-center"
+            onchange="items[${i}].qty=this.value;calc()">
+        </td>
+        <td class="p-2 text-center">
+          <input type="number" value="${item.price}"
+            class="input w-28 text-center"
+            onchange="items[${i}].price=this.value;calc()">
+        </td>
+        <td class="p-2 text-center text-cyan-300">
+          ₹${(item.qty * item.price).toFixed(2)}
+        </td>
+      </tr>`;
+  });
+  calc();
+}
+
+function calc() {
+  let subtotal = items.reduce((s,i)=>s+(i.qty*i.price),0);
+  let gst = subtotal * 0.18;
+  document.getElementById("subtotal").innerText = subtotal.toFixed(2);
+  document.getElementById("gst").innerText = gst.toFixed(2);
+  document.getElementById("total").innerText = (subtotal + gst).toFixed(2);
+}
+
+function saveInvoice() {
+  const invoices = JSON.parse(localStorage.getItem("ln_invoices") || "[]");
+  invoices.push({
+    id: document.getElementById("invoiceId").innerText,
+    customer: custName.value,
+    total: total.innerText,
+    date: date.value
+  });
+  localStorage.setItem("ln_invoices", JSON.stringify(invoices));
+  localStorage.setItem("ln_count", ++invoiceCount);
+  alert("Invoice saved successfully!");
+}
+
+function downloadPDF() {
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF();
+  const logo = new Image();
+  logo.src = "assets/logo.png";
+
+  logo.onload = () => {
+    doc.addImage(logo, "PNG", 15, 10, 25, 25);
+    doc.setFontSize(18);
+    doc.text("LumenNodes Invoice", 45, 25);
+    doc.setFontSize(12);
+    doc.text("Invoice ID: " + invoiceId.innerText, 15, 50);
+    doc.text("Customer: " + custName.value, 15, 60);
+    doc.text("Total: ₹" + total.innerText, 15, 70);
+    doc.save(invoiceId.innerText + ".pdf");
+  };
+}
+</script>
+
+</body>
+</html>
